@@ -266,9 +266,45 @@ Single-item baselines in this harness: ours 186.1, rtrb 245.0.
   with conditions, and the handle-alignment explanation for the rtrb latency
   gap.
 
+### 10. Resume run and corrections
+
+Same conditions as before (power-profiles-daemon stopped, performance
+governor on all cores, boost off, cpu0 / cpu2), on the pushed commit.
+
+| queue | decoupled | bounded | RTT warm | RTT cold | p50 | p90 | p99 | p99.9 | p99.99 | max |
+|---|---|---|---|---|---|---|---|---|---|---|
+| ours | 358.1 | 360.4 | 115 | 131 | 160 | 190 | 250 | 1042 | 4107 | 35321 |
+| rtrb | 410.0 | 381.9 | 126 | 223 | 170 | 190 | 250 | 1172 | 3636 | 42383 |
+| std-sync-channel | 152.8 | 106.5 | 270 | 325 | 280 | 371 | 451 | 1543 | 5459 | 179230 |
+| mutex-vecdeque | 22.6 | 18.2 | 411 | 483 | 371 | 591 | 1623 | 2374 | 6702 | 247118 |
+
+Batch sweep: ours single 191.3, rtrb single 257.1; at batch 256, ours iter
+874.4, rtrb chunk 868.1, ours slice 809.4 Mops/s. Same shape as section 8.
+
+**Correction:** the "45% lower warm RTT than rtrb" from section 7 does not
+reproduce. rtrb's warm RTT depends on where its handles land on the stack,
+which changes between builds: 217, 126 and 274 ns in different builds,
+with rtrb's code unchanged. Ours stayed at 115–120 ns in every build. The
+robust differences are cold RTT and layout independence.
+
+Cold-RTT experiment (scratch copy; rtrb untouched): ours modified to read the
+buffer pointer, mask and capacity from the shared header instead of the
+handle's copies, as rtrb does.
+
+| build | ours cold | rtrb cold | ours warm | rtrb warm |
+|---|---|---|---|---|
+| baseline | 136 | 234 | 116 | 274 |
+| shared-header variant | 161 | 234 | 117 | 127 |
+
+The handle-local copies are worth about 25 ns of the ~98 ns cold gap. The
+remaining ~73 ns is not attributed.
+
+README results and explanation updated to match.
+
 ### Open items
 
 - Explain the 168 ns RTT with boxed handles.
+- Attribute the remaining ~73 ns of the cold-RTT gap against rtrb.
 - rtrb leads bounded/decoupled throughput by 8–15%; not yet investigated.
 - Batching: the batch-8 dip; small-slice `memcpy` overhead; batch tests in
   the main benchmark suite.

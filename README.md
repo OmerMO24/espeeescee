@@ -71,19 +71,33 @@ cpu0 / cpu2:
 
 | queue | decoupled Mops/s | bounded Mops/s | RTT warm ns | RTT cold ns | p50 | p99 | p99.9 | p99.99 |
 |---|---|---|---|---|---|---|---|---|
-| **this crate** | 352 | 335 | **120** | **130** | **160** | **260** | **1012** | **3416** |
-| rtrb 0.4.1 | **380** | **385** | 217 | 221 | 291 | 411 | 1433 | 4088 |
-| std `sync_channel` | 151 | 125 | 252 | 317 | 260 | 441 | 1553 | 4108 |
-| `Mutex<VecDeque>` | 23 | 14 | 519 | 466 | 391 | 2004 | 2455 | 6051 |
+| **this crate** | 358 | 360 | **115** | **131** | **160** | **250** | **1042** | 4107 |
+| rtrb 0.4.1 | **410** | **382** | 126 | 223 | 170 | **250** | 1172 | **3636** |
+| std `sync_channel` | 153 | 107 | 270 | 325 | 280 | 451 | 1543 | 5459 |
+| `Mutex<VecDeque>` | 23 | 18 | 411 | 483 | 371 | 1623 | 2374 | 6702 |
 
-Percentiles are in ns and include about 30 ns of timer overhead.
+Percentiles are per round trip, in ns, and include about 30 ns of timer
+overhead. Above p99.9, OS noise on non-isolated cores dominates for every
+queue.
 
-The latency difference against rtrb comes from handle alignment. Created the
-usual way, together on one stack, rtrb's small handles can share a cache line
-across threads; this crate's handles are 128-byte aligned, so they cannot.
-With rtrb's handles padded manually, the two queues have the same round-trip
-time. rtrb has higher throughput in these tests. `WORKLOG.md` has the full
-investigation.
+What the numbers show:
+
+- **Warm caches:** this crate and rtrb are within 10% on round-trip latency,
+  and rtrb has higher throughput.
+- **Cache-cold queue state:** this crate's round trip is about 40% faster
+  (131 vs 223 ns; the same in repeated runs). About 25 ns of that is
+  measured: each handle keeps its own copy of the buffer pointer, mask and
+  capacity on its private cache line, so a cold operation touches one fewer
+  line. The rest is not yet attributed.
+- **Layout independence:** rtrb's warm round trip varied between builds
+  (126–274 ns observed), depending on whether its small handles happened to
+  share a cache line across threads. This crate's handles are 128-byte
+  aligned, and its warm round trip stayed at 115–120 ns in every build.
+
+Batched API (`examples/batchbench`): 874 Mops/s at batch size 256, 4.6x the
+single-item throughput in the same harness.
+
+`WORKLOG.md` has the full investigation.
 
 ## Layout
 
